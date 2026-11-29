@@ -46,7 +46,7 @@ export const login = async ({login, password}) => {
     }
 
     // 4. Check account activation
-    if (user.is_Active == "inactive") {
+    if (user.is_active !== "active") {
         throw new ApiError(
             "الحساب موقف من الإدارة، يرجى التواصل مع الإدارة",
             401,
@@ -100,7 +100,7 @@ export const adminLogin = async ({login, password}) => {
     }
 
     // 5. Check account activation
-    if (user.is_Active === "inactive") {
+    if (user.is_active !== "active") {
         throw new ApiError(
             "الحساب موقف من الإدارة، يرجى التواصل مع الإدارة",
             401,

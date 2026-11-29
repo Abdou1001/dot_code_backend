@@ -43,13 +43,10 @@ export const verifyPhoneOTP = async ({phone_number, otp}) => {
         throw new ApiError("رمز التحقق غير صحيح، حاول مرة اخرى", 400);
     }
 
-    // 5. Check OTP expiration (original behavior)
+    // 5. Reject expired or malformed UTC timestamps.
     const expiresAt = Date.parse(user.phone_otp_expires);
 
-    console.log("Expires:", new Date(expiresAt).toISOString());
-    console.log("Now:", new Date().toISOString());
-
-    if (Date.now() > user.phone_otp_expires) {
+    if (!Number.isFinite(expiresAt) || Date.now() > expiresAt) {
         throw new ApiError("انتهت صلاحية رمز التحقق", 400);
     }
 

@@ -3,7 +3,10 @@ import {
     login as loginService,
 } from "../../services/auth/login.service.js";
 import AsyncHandler from "express-async-handler";
-import {createSendToken} from "../../services/auth/auth.helpers.js";
+import {
+    createSendToken,
+    getAuthenticationCookieOptions,
+} from "../../services/auth/auth.helpers.js";
 
 /** Authenticates a user with email or phone credentials. */
 export const login = AsyncHandler(async (req, res) => {
@@ -25,11 +28,7 @@ export const adminLogin = AsyncHandler(async (req, res) => {
  */
 export const logout = AsyncHandler(async (req, res) => {
     // Remove JWT authentication cookie
-    res.clearCookie("token", {
-        httpOnly: true,
-        secure: false,
-        sameSite: "lax",
-    });
+    res.clearCookie("token", getAuthenticationCookieOptions());
 
     res.status(200).json({
         status: "success",

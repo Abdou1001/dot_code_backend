@@ -30,7 +30,9 @@ import {
     resetPasswordSchema,
     verifyPhoneOTPSchema,
     changePhoneNumberSchema,
+    resendChangePhoneOTPSchema,
     verifyChangePhoneNumberSchema,
+    resendOTPSchema,
 } from "../validations/auth.validation.js";
 import {validate} from "../middlewares/validation.middleware.js";
 import {
@@ -60,7 +62,7 @@ router.post(
 );
 
 // Resend OTP
-router.post("/resend-otp", otpRateLimit, resendOTP);
+router.post("/resend-otp", otpRateLimit, validate(resendOTPSchema), resendOTP);
 
 // Logout
 router.post("/logout", logout);
@@ -88,6 +90,7 @@ router.post(
     "/resend-change-phone-otp",
     protect,
     otpRateLimit,
+    validate(resendChangePhoneOTPSchema),
     resendChangePhoneOTP,
 );
 

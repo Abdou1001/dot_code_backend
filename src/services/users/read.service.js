@@ -1,15 +1,12 @@
 import {supabase} from "../../config/supabase.js";
 import ApiError from "../../utils/ApiError.js";
-import {paginationResult} from "../../utils/pagination.js";
+import {paginateQuery, paginationResult} from "../../utils/pagination.js";
 
 const selectedColumns = `user_id,full_name,email,role,date_of_birth,gender,phone_number,created_at,is_active`;
 
 /** Retrieves paginated users with the existing filters and sorting. */
 export const getUsersInfo = async (queryParams) => {
-    const page = queryParams.page * 1 || 1;
-    const limit = queryParams.limit * 1 || 20;
-    const from = (page - 1) * limit;
-    const to = from + limit - 1;
+    const {page, limit, from, to} = paginateQuery(queryParams);
     const {keyword = "", role, gender, is_active, sort = "-created_at"} = queryParams;
 
     let query = supabase
@@ -21,7 +18,12 @@ export const getUsersInfo = async (queryParams) => {
     if (gender) query = query.eq("gender", gender);
     if (is_active) query = query.eq("is_active", is_active);
 
-    query = query.order(sort.startsWith("-") ? sort.substring(1) : sort, {
+    const sortField = sort.startsWith("-") ? sort.substring(1) : sort;
+    if (!["created_at", "full_name", "email", "role", "phone_number"].includes(sortField)) {
+        throw new ApiError("حقل الترتيب غير صالح", 400);
+    }
+
+    query = query.order(sortField, {
         ascending: !sort.startsWith("-"),
     });
 

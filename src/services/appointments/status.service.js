@@ -31,39 +31,34 @@ export const changeAppointmentStatus = async ({id, status, admin_notes, user}) =
         throw new ApiError("الحجز بهذه الحالة بالفعل", 400);
 
     if (status === "approved") {
-        const {data: schedule, error: scheduleError} = await supabase
-            .from("doctor_schedule")
-            .select("schedule_id,max_patients,status")
-            .eq("schedule_id", appointment.schedule_id)
-            .single();
+        // 1. Authorize and transition the pending reservation under PostgreSQL row locks.
+        const {error: approvalError} = await supabase.rpc(
+            "approve_appointment_with_lock",
+            {
+                p_appointment_id: Number(id),
+                p_actor_user_id: user.user_id,
+            },
+        );
 
-        if (!schedule || scheduleError)
-            throw new ApiError("الدوام غير موجود", 404);
-
-        if (schedule.status !== "active")
+        if (approvalError?.message?.includes("APPOINTMENT_ACCESS_DENIED"))
+            throw new ApiError("ليس لديك صلاحية لإدارة هذا الحجز", 403);
+        if (approvalError?.message?.includes("APPOINTMENT_NOT_FOUND"))
+            throw new ApiError("الحجز غير موجود", 404);
+        if (approvalError?.message?.includes("APPOINTMENT_NOT_PENDING"))
+            throw new ApiError("لا يمكن اعتماد حجز تمت مراجعته", 400);
+        if (approvalError?.message?.includes("APPOINTMENT_SCHEDULE_UNAVAILABLE"))
             throw new ApiError("هذا الدوام غير متاح حالياً", 400);
-
-        const {count, error: countError} = await supabase
-            .from("appointment")
-            .select("*", {count: "exact", head: true})
-            .eq("schedule_id", appointment.schedule_id)
-            .eq("appointment_date", appointment.appointment_date)
-            .eq("status", "approved");
-
-        if (countError)
-            throw new ApiError("حدث خطأ أثناء التحقق من عدد الحجوزات", 500);
-
-        if (count >= schedule.max_patients)
-            throw new ApiError(
-                "تم الوصول إلى الحد الأقصى للحجوزات لهذا الدوام",
-                400,
-            );
+        if (approvalError)
+            throw new ApiError("حدث خطأ أثناء اعتماد الحجز، حاول مرة أخرى", 500);
     }
 
+    // 2. Persist notes only after the protected status transition succeeds.
+    const updatePayload = status === "approved" ? {admin_notes} : {status, admin_notes};
     const {data: changedAppointment, error: changeError} = await supabase
         .from("appointment")
-        .update({status, admin_notes})
+        .update(updatePayload)
         .eq("appointment_id", id)
+        .eq("status", status)
         .select(selectStatment)
         .single();
 

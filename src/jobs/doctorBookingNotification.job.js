@@ -7,9 +7,9 @@ import {processDoctorBookingNotificationOutbox} from "../services/doctors/bookin
  * The database outbox remains the source of truth, so a missed cron run only
  * delays delivery and does not lose a committed cancellation notification.
  *
- * @returns {void}
+ * @returns {object} Scheduled task that can be stopped during shutdown.
  */
-export const startDoctorBookingNotificationJob = () => {
+export const startDoctorBookingNotificationJob = () =>
     cron.schedule(
         "* * * * *",
         async () => {
@@ -30,4 +30,3 @@ export const startDoctorBookingNotificationJob = () => {
         },
         {timezone: "Asia/Aden"},
     );
-};

@@ -2,7 +2,7 @@ import {supabase} from "../../config/supabase.js";
 import {CACHE_KEYS, CACHE_TTL} from "../../config/cache.js";
 import {STORAGE_BUCKETS} from "../../config/storage.js";
 import ApiError from "../../utils/ApiError.js";
-import {paginationResult} from "../../utils/pagination.js";
+import {paginateQuery, paginationResult} from "../../utils/pagination.js";
 import {getCache, setCache} from "../cache.service.js";
 import {getPublicImageUrl} from "../storage.service.js";
 import {applyEffectiveDoctorBookingState} from "./booking.service.js";
@@ -15,10 +15,7 @@ import {applyEffectiveDoctorBookingState} from "./booking.service.js";
  * @returns {Promise<{message: string, pagination: object, results: object[]}>}
  */
 export const getDoctorsInfo = async (queryParams) => {
-    const page = queryParams.page * 1 || 1;
-    const limit = queryParams.limit * 1 || 20;
-    const from = (page - 1) * limit;
-    const to = from + limit - 1;
+    const {page, limit, from, to} = paginateQuery(queryParams);
     const {
         keyword = "",
         status,
@@ -80,7 +77,12 @@ export const getDoctorsInfo = async (queryParams) => {
 
     if (max_fee) query = query.lte("consultation_fee", max_fee);
 
-    query = query.order(sort.startsWith("-") ? sort.substring(1) : sort, {
+    const sortField = sort.startsWith("-") ? sort.substring(1) : sort;
+    if (!["full_name", "created_at", "consultation_fee", "years_exper"].includes(sortField)) {
+        throw new ApiError("حقل الترتيب غير صالح", 400);
+    }
+
+    query = query.order(sortField, {
         ascending: !sort.startsWith("-"),
     });
 

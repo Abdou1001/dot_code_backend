@@ -80,8 +80,13 @@ export const getAppointments = async ({
         );
     }
 
+    const sortField = sort.startsWith("-") ? sort.substring(1) : sort;
+    if (!["created_at", "appointment_date", "patient_name", "status"].includes(sortField)) {
+        throw new ApiError("حقل الترتيب غير صالح", 400);
+    }
+
     query = query.order(
-        sort.startsWith("-") ? sort.substring(1) : sort,
+        sortField,
         {ascending: !sort.startsWith("-")},
     );
 
@@ -182,8 +187,13 @@ export const getUserAppointments = async ({
         );
     }
 
+    const sortField = sort.startsWith("-") ? sort.substring(1) : sort;
+    if (!["created_at", "appointment_date", "patient_name", "status"].includes(sortField)) {
+        throw new ApiError("حقل الترتيب غير صالح", 400);
+    }
+
     query = query.order(
-        sort.startsWith("-") ? sort.substring(1) : sort,
+        sortField,
         {ascending: !sort.startsWith("-")},
     );
 
@@ -303,8 +313,13 @@ export const getDoctorAppointments = async ({
     if (patient_gender) query = query.eq("patient_gender", patient_gender);
 
     // 4. Execute the restricted query only after filters and sorting are chained.
+    const sortField = sort.startsWith("-") ? sort.substring(1) : sort;
+    if (!["created_at", "appointment_date", "patient_name", "status"].includes(sortField)) {
+        throw new ApiError("حقل الترتيب غير صالح", 400);
+    }
+
     query = query.order(
-        sort.startsWith("-") ? sort.substring(1) : sort,
+        sortField,
         {ascending: !sort.startsWith("-")},
     );
 

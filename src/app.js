@@ -25,6 +25,7 @@ import bankAccountsRoute from "./routes/bankAccounts.route.js";
 import notificationsRouter from "./routes/notifications.route.js";
 import devicesRouter from "./routes/devices.route.js";
 import dashboardRouter from "./routes/dashboard.route.js";
+import healthRouter from "./routes/health.route.js";
 
 // .env configurtion
 dotenv.config();
@@ -32,7 +33,40 @@ dotenv.config();
 // Use Express
 const app = express();
 
-app.set("trust proxy", 1);
+app.set("trust proxy", process.env.TRUST_PROXY || "loopback");
+
+/**
+ * Adds a non-sensitive request identifier and logs only failed or slow requests.
+ *
+ * @param {object} req - Express request.
+ * @param {object} res - Express response.
+ * @param {Function} next - Express continuation callback.
+ * @returns {void}
+ */
+const requestObservability = (req, res, next) => {
+    const startedAt = performance.now();
+    req.requestId = crypto.randomUUID();
+    res.setHeader("X-Request-Id", req.requestId);
+
+    res.on("finish", () => {
+        const durationMs = Math.round(performance.now() - startedAt);
+
+        if (res.statusCode >= 500 || durationMs >= 1000) {
+            console.error(JSON.stringify({
+                event: "http_request",
+                request_id: req.requestId,
+                method: req.method,
+                path: req.path,
+                status_code: res.statusCode,
+                duration_ms: durationMs,
+            }));
+        }
+    });
+
+    next();
+};
+
+app.use(requestObservability);
 
 // Security Headers
 app.use(helmet());
@@ -72,6 +106,9 @@ app.use(hpp());
 
 // Rate Limit لجميع API
 app.use("/api", apiRateLimit);
+
+// Health endpoints are intentionally outside API rate limiting for orchestrators.
+app.use(healthRouter);
 
 // ========== Routes ============
 // Auth

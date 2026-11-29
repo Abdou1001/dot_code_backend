@@ -4,18 +4,6 @@ import ApiError from "../../utils/ApiError.js";
 import {getCache, setCache} from "../cache.service.js";
 
 /**
- * Sums immutable appointment pricing snapshots returned by PostgreSQL.
- *
- * @param {Array<object>|undefined} appointments - Approved appointment rows.
- * @returns {number} Sum of stored final appointment amounts.
- */
-const sumAppointmentAmounts = (appointments) =>
-    (appointments || []).reduce(
-        (total, appointment) => total + Number(appointment.total_amount || 0),
-        0,
-    );
-
-/**
  * Retrieves cached or calculated dashboard statistics.
  *
  * @returns {Promise<{message: string, results: object}>} Dashboard metrics.
@@ -51,8 +39,7 @@ export const statisticsDashboard = async () => {
             count: acceptedAppointmentsThisMonth,
             error: acceptedThisMonthError,
         },
-        {data: approvedPricing, error: approvedPricingError},
-        {data: monthlyApprovedPricing, error: monthlyApprovedPricingError},
+        {data: revenueTotals, error: revenueTotalsError},
     ] = await Promise.all([
         supabase.from("user").select("*", {count: "exact", head: true}),
         supabase.from("doctor").select("*", {count: "exact", head: true}),
@@ -84,15 +71,7 @@ export const statisticsDashboard = async () => {
             .select("*", {count: "exact", head: true})
             .eq("status", "approved")
             .gte("created_at", firstDay),
-        supabase
-            .from("appointment")
-            .select("total_amount")
-            .eq("status", "approved"),
-        supabase
-            .from("appointment")
-            .select("total_amount")
-            .eq("status", "approved")
-            .gte("created_at", firstDay),
+        supabase.rpc("get_dashboard_revenue_totals"),
     ]);
 
     if (userError) throw new ApiError("حدث خطأ أثناء جلب عدد المستخدمين", 500);
@@ -108,7 +87,7 @@ export const statisticsDashboard = async () => {
     if (acceptedThisMonthError) {
         throw new ApiError("حدث خطأ أثناء جلب الحجوزات المقبولة لهذا الشهر", 500);
     }
-    if (approvedPricingError || monthlyApprovedPricingError) {
+    if (revenueTotalsError) {
         throw new ApiError("حدث خطأ أثناء جلب إجمالي مبالغ الحجوزات", 500);
     }
 
@@ -124,8 +103,8 @@ export const statisticsDashboard = async () => {
         cancelledAppointments,
         appointmentsThisMonth,
         acceptedAppointmentsThisMonth,
-        totalRevenue: sumAppointmentAmounts(approvedPricing),
-        monthlyRevenue: sumAppointmentAmounts(monthlyApprovedPricing),
+        totalRevenue: Number(revenueTotals?.[0]?.total_revenue || 0),
+        monthlyRevenue: Number(revenueTotals?.[0]?.monthly_revenue || 0),
     };
 
     await setCache(CACHE_KEYS.DASHBOARD, results, CACHE_TTL.DASHBOARD);

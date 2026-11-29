@@ -74,8 +74,6 @@ export const forgetPassword = async ({phone_number}) => {
         );
     }
 
-    // Existing diagnostic output
-    console.log(otp);
 };
 
 /**
@@ -136,10 +134,10 @@ export const resetPassword = async ({phone_number, newPassword}) => {
     // 1. Normalize phone number
     const phone = normalizeYemenPhone(phone_number);
 
-    // 2. Find the user
+    // 2. Resolve the server-side user identity before consuming reset state.
     const {data: user, error} = await supabase
         .from("user")
-        .select("*")
+        .select("user_id")
         .eq("phone_number", phone)
         .single();
 
@@ -147,32 +145,31 @@ export const resetPassword = async ({phone_number, newPassword}) => {
         throw new ApiError("المستخدم غير موجود، حاول مرة أخرى", 404);
     }
 
-    // 3. Require a verified reset request
-    if (!user.password_reset_verified) {
-        throw new ApiError("رمز التحقق غير صالح أو لم يتم التحقق منه", 401);
-    }
-
-    // 4. Hash the new password
+    // 3. Hash the new password before the atomic RPC consumes reset state.
     const hashedPassword = await bcrypt.hash(newPassword, 12);
 
-    // 5. Update password and clear reset credentials
-    const {data: updatedUser, error: updateError} = await supabase
-        .from("user")
-        .update({
-            password: hashedPassword,
-            password_reset_code: null,
-            password_reset_expires: null,
-            password_reset_verified: false,
-            password_changed_at: new Date(),
-        })
-        .eq("phone_number", phone)
-        .select("*")
-        .single();
+    // 4. Atomically validate expiry and consume the one-time reset state.
+    const {error: resetError} = await supabase.rpc("complete_password_reset", {
+        p_user_id: user.user_id,
+        p_password_hash: hashedPassword,
+    });
 
-    if (!updatedUser || updateError) {
+    if (resetError?.message?.includes("PASSWORD_RESET_EXPIRED")) {
+        throw new ApiError("رمز التحقق غير صالح أو انتهت صلاحيته، حاول مرة أخرى", 400);
+    }
+
+    if (resetError?.message?.includes("USER_NOT_FOUND")) {
+        throw new ApiError("المستخدم غير موجود، حاول مرة أخرى", 404);
+    }
+
+    if (resetError?.message?.includes("PASSWORD_HASH_INVALID")) {
+        throw new ApiError("كلمة المرور الجديدة غير صالحة", 400);
+    }
+
+    if (resetError) {
         throw new ApiError(
             "حدث خطأ أثناء تغيير كلمة المرور، حاول مرة أخرى",
-            400,
+            500,
         );
     }
 };

@@ -11,6 +11,7 @@ import {
     updateAppointmentSchema,
 } from "../validations/appointments.validation.js";
 import {uploadSingleImage} from "../middlewares/upload.middleware.js";
+import {appointmentCreateRateLimit} from "../middlewares/rateLimit.middleware.js";
 
 // api/appointments/{router}
 
@@ -21,6 +22,7 @@ router
     .post(
         "/",
         protect,
+        appointmentCreateRateLimit,
         uploadSingleImage("payment_receipt"),
         validate(insertAppointmentSchema),
         createAppointment,

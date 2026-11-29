@@ -157,7 +157,14 @@ export const processDoctorBookingNotificationOutbox = async (limit = 50) => {
             sent++;
         } catch (error) {
             // 3. Keep the durable task for exponential-backoff retry.
-            await rescheduleBookingNotificationTask(task, error);
+            try {
+                await rescheduleBookingNotificationTask(task, error);
+            } catch (rescheduleError) {
+                console.error(
+                    "[Doctor Booking Notifications] Failed to reschedule task:",
+                    rescheduleError.message,
+                );
+            }
             failed++;
         }
     }

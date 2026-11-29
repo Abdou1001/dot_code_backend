@@ -13,6 +13,28 @@ const createToken = (payload) => {
 };
 
 /**
+ * Builds cookie settings that remain usable locally while requiring HTTPS in production.
+ *
+ * @returns {object} Express cookie options.
+ */
+export const getAuthenticationCookieOptions = () => {
+    const requestedSameSite = (process.env.COOKIE_SAME_SITE || "lax").toLowerCase();
+    const sameSite = ["lax", "strict", "none"].includes(requestedSameSite)
+        ? requestedSameSite
+        : "lax";
+    const secure = process.env.NODE_ENV === "production" || sameSite === "none";
+
+    return {
+        httpOnly: true,
+        secure,
+        sameSite,
+        path: "/",
+        ...(process.env.COOKIE_DOMAIN ? {domain: process.env.COOKIE_DOMAIN} : {}),
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+    };
+};
+
+/**
  * Create an authentication cookie and send the login response.
  *
  * @param {object} user - Authenticated user record.
@@ -30,12 +52,7 @@ export const createSendToken = (user, statusCode, res) => {
     delete user.password;
 
     // 3. Set authentication cookie
-    res.cookie("token", token, {
-        httpOnly: true,
-        secure: false,
-        sameSite: "lax",
-        maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie("token", token, getAuthenticationCookieOptions());
 
     // 4. Return the authenticated user
     res.status(statusCode).json({

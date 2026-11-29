@@ -24,6 +24,11 @@ export const registerDevice = async (userId, {expo_push_token, platform}) => {
     }
 
     if (existingDevice) {
+        // Existing user-owned tokens cannot be reassigned by another session.
+        if (existingDevice.user_id !== userId) {
+            throw new ApiError("هذا الجهاز مرتبط بحساب آخر", 403);
+        }
+
         const {data: device, error} = await supabase
             .from("user_devices")
             .update({

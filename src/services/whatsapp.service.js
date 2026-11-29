@@ -2,6 +2,7 @@ import axios from "axios";
 import {normalizeYemenPhone} from "../utils/phone.js";
 
 const TEXTBEE_API_KEY = process.env.TEXTBEE_API_KEY;
+const PROVIDER_TIMEOUT_MS = 10000;
 
 /**
  * Sends a non-sensitive SMS through the configured TextBee gateway.
@@ -26,6 +27,7 @@ export const sendSMS = async (phoneNumber, message) => {
                     "x-api-key": TEXTBEE_API_KEY,
                     "Content-Type": "application/json",
                 },
+                timeout: PROVIDER_TIMEOUT_MS,
             },
         );
 

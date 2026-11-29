@@ -1,6 +1,14 @@
 import {supabase} from "../config/supabase.js";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+const EXPO_PUSH_TIMEOUT_MS = 10000;
+
+/**
+ * Creates an abort signal that bounds one external Expo request.
+ *
+ * @returns {AbortSignal} Timeout signal.
+ */
+const createExpoTimeoutSignal = () => AbortSignal.timeout(EXPO_PUSH_TIMEOUT_MS);
 
 // ============================================================
 // Create notification in database
@@ -113,6 +121,7 @@ export const sendPushNotification = async ({
             },
 
             body: JSON.stringify(messages),
+            signal: createExpoTimeoutSignal(),
         });
 
         const result = await response.json();

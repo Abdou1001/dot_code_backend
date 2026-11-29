@@ -2,7 +2,7 @@ import {supabase} from "../../config/supabase.js";
 import {CACHE_KEYS, CACHE_TTL} from "../../config/cache.js";
 import {STORAGE_BUCKETS} from "../../config/storage.js";
 import ApiError from "../../utils/ApiError.js";
-import {paginationResult} from "../../utils/pagination.js";
+import {paginateQuery, paginationResult} from "../../utils/pagination.js";
 import {getCache, setCache} from "../cache.service.js";
 import {getPublicImageUrl} from "../storage.service.js";
 
@@ -23,10 +23,7 @@ const addPublicImageUrls = (relations) => {
 
 /** Retrieves paginated doctor-department relationships with keyword search. */
 export const getDoctorDepartmentsInfo = async (queryParams) => {
-    const page = queryParams.page * 1 || 1;
-    const limit = queryParams.limit * 1 || 20;
-    const from = (page - 1) * limit;
-    const to = from + limit - 1;
+    const {page, limit, from, to} = paginateQuery(queryParams);
     const {keyword = "", sort = "doctor_deprtment_id"} = queryParams;
     const cacheKey = `doctor-departments:page=${page}:limit=${limit}:keyword=${keyword}:sort=${sort}`;
     const cachedRelations = await getCache(cacheKey);
@@ -72,6 +69,10 @@ export const getDoctorDepartmentsInfo = async (queryParams) => {
             conditions.push(`depart_id.in.(${departmentIds.join(",")})`);
         }
         query = query.or(conditions.join(","));
+    }
+
+    if (sort !== "doctor_deprtment_id") {
+        throw new ApiError("حقل الترتيب غير صالح", 400);
     }
 
     query = query.order(sort, {ascending: true});

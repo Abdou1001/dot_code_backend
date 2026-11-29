@@ -4,7 +4,7 @@ import {getPublicImageUrl} from "../storage.service.js";
 import {getCache, setCache} from "../cache.service.js";
 import {STORAGE_BUCKETS} from "../../config/storage.js";
 import ApiError from "../../utils/ApiError.js";
-import {paginationResult} from "../../utils/pagination.js";
+import {paginateQuery, paginationResult} from "../../utils/pagination.js";
 
 /**
  * Retrieves paginated advertisements, including cache, filters, and image URLs.
@@ -13,10 +13,7 @@ import {paginationResult} from "../../utils/pagination.js";
  * @returns {Promise<{message: string, pagination: object, results: object[]}>}
  */
 export const getAdsInfo = async (queryParams) => {
-    const page = queryParams.page * 1 || 1;
-    const limit = queryParams.limit * 1 || 20;
-    const from = (page - 1) * limit;
-    const to = from + limit - 1;
+    const {page, limit, from, to} = paginateQuery(queryParams);
     const {keyword, status, expired, sort = "-created_at"} = queryParams;
     const today = new Date().toISOString().split("T")[0];
     const cacheKey = `ads:page=${page}:limit=${limit}:keyword=${
@@ -61,7 +58,12 @@ export const getAdsInfo = async (queryParams) => {
         query = query.gte("end_date", today);
     }
 
-    query = query.order(sort.startsWith("-") ? sort.substring(1) : sort, {
+    const sortField = sort.startsWith("-") ? sort.substring(1) : sort;
+    if (!["created_at", "start_date", "end_date", "status"].includes(sortField)) {
+        throw new ApiError("حقل الترتيب غير صالح", 400);
+    }
+
+    query = query.order(sortField, {
         ascending: !sort.startsWith("-"),
     });
 

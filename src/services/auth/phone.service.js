@@ -54,8 +54,6 @@ export const changePhoneNumber = async ({userId, phone_number}) => {
         throw new ApiError("فشل إرسال رمز التحقق عبر واتساب", 500);
     }
 
-    // Existing diagnostic output
-    console.log(otp);
 };
 
 /**
@@ -71,31 +69,28 @@ export const verifyChangePhoneNumber = async ({userId, otp}) => {
     // 1. Hash submitted OTP
     const hashedOTP = hashOTP(otp);
 
-    // 2. Find user with a valid OTP
-    const {data: user, error} = await supabase
-        .from("user")
-        .select("*")
-        .eq("user_id", userId)
-        .eq("phone_otp", hashedOTP)
-        .gt("phone_otp_expires", new Date().toISOString())
-        .single();
+    // 2. Atomically validate, consume, and apply the pending phone change.
+    const {error} = await supabase.rpc("verify_phone_change", {
+        p_user_id: userId,
+        p_hashed_otp: hashedOTP,
+    });
 
-    if (!user || error) {
+    if (
+        error?.message?.includes("PHONE_OTP_INVALID") ||
+        error?.message?.includes("PHONE_OTP_INVALID_OR_EXPIRED")
+    ) {
         throw new ApiError("رمز التحقق غير صحيح أو انتهت صلاحيته", 400);
     }
 
-    // 3. Update registered phone number
-    const {error: updateError} = await supabase
-        .from("user")
-        .update({
-            phone_number: user.new_phone_number,
-            new_phone_number: null,
-            phone_otp: null,
-            phone_otp_expires: null,
-        })
-        .eq("user_id", user.user_id);
+    if (error?.message?.includes("PHONE_NUMBER_ALREADY_EXISTS")) {
+        throw new ApiError("رقم الهاتف مستخدم بالفعل", 409);
+    }
 
-    if (updateError) {
+    if (error?.message?.includes("USER_NOT_FOUND")) {
+        throw new ApiError("المستخدم غير موجود", 404);
+    }
+
+    if (error) {
         throw new ApiError("حدث خطأ أثناء تغيير رقم الهاتف", 500);
     }
 };
@@ -129,8 +124,8 @@ export const resendChangePhoneOTP = async ({userId}) => {
     // 3. Generate a new OTP
     const {otp, hashedOTP, expires} = generateOTPData();
 
-    // 4. Update stored OTP
-    await supabase
+    // 4. Update stored OTP before attempting provider delivery.
+    const {error: updateError} = await supabase
         .from("user")
         .update({
             phone_otp: hashedOTP,
@@ -138,6 +133,14 @@ export const resendChangePhoneOTP = async ({userId}) => {
         })
         .eq("user_id", user.user_id);
 
-    // 5. Send OTP to pending phone number
-    await sendOTP(user.new_phone_number, otp);
+    if (updateError) {
+        throw new ApiError("حدث خطأ أثناء إنشاء رمز التحقق", 500);
+    }
+
+    // 5. Send OTP to the pending phone number.
+    try {
+        await sendOTP(user.new_phone_number, otp);
+    } catch {
+        throw new ApiError("فشل إرسال رمز التحقق عبر واتساب", 500);
+    }
 };
